@@ -17,7 +17,7 @@ A robust, privacy-conscious shell script designed to create timestamped local ba
     - **Manual Mode**: Skip the delay using flags (`--now` or `-n`) for immediate backups.
     - **Force Mode**: Override daily smart-skipping logic entirely using flags (`--force` or `-f`).
 - **Configurable Delay**: Fine-tune your mount-wait time directly in the configuration.
-- **Auto-Cleanup**: Automatically purges old backups based on a custom retention period.
+- **Auto-Cleanup**: Automatically purges old backups based on a custom retention period, but always keeps the newest `MIN_BACKUPS`. Only backups of the configured database are deleted, never other files in `BACKUP_DIR` or its subfolders.
 - **Desktop Notifications**: Sends native system alerts for successful backups and critical errors using `notify-send` (skipped gracefully if it isn't installed).
 - **Persistent Logging (optional)**: Set `LOG_FILE` to also append timestamped log entries to a file — useful for cron/systemd runs where no desktop session is active to catch the notification.
 - **Concurrency-Safe**: Uses a lock file in `BACKUP_DIR` so overlapping runs (e.g. autostart + systemd timer) never race each other.
@@ -66,6 +66,7 @@ The tool is entirely controlled via the `.env` file. Below are the available par
 | `SOURCE_DB` | **Absolute path** to your cloud-synced `.kdbx` file. | `"/home/user/OneDrive/Passwords/Main.kdbx"` |
 | `BACKUP_DIR` | **Absolute path** to the local folder for storing backups. | `"/home/user/Documents/KeePassBackups"`     |
 | `RETENTION_DAYS` | Number of days to keep a backup before auto-deletion. | `7`                                         |
+| `MIN_BACKUPS` | Optional. Number of newest backups that are always kept, even if older than `RETENTION_DAYS`. Defaults to `5`; `0` means no minimum. | `5`                                         |
 | `SLEEP_DELAY` | Seconds to wait on startup for cloud drives to mount. | `30`                                        |
 | `LOG_FILE` | Optional. Absolute path to a file where log entries are appended with a timestamp. Leave unset to disable file logging. | `"/home/user/Documents/KeePassBackups/backup.log"` |
 
@@ -74,6 +75,7 @@ The tool is entirely controlled via the `.env` file. Below are the available par
 SOURCE_DB="/home/miriam-musterfrau/OneDrive/Passwords/Database.kdbx"
 BACKUP_DIR="/home/miriam-musterfrau/Documents/KeePassBackups"
 RETENTION_DAYS=7
+MIN_BACKUPS=5
 SLEEP_DELAY=30
 LOG_FILE="/home/miriam-musterfrau/Documents/KeePassBackups/backup.log"
 ```
@@ -86,7 +88,7 @@ LOG_FILE="/home/miriam-musterfrau/Documents/KeePassBackups/backup.log"
 | :--- | :--- | :--- |
 | `--now` | `-n` | Bypasses the configured `SLEEP_DELAY` safety countdown for immediate execution. |
 | `--force` | `-f` | Overrides the daily smart-skipping logic, forcing a fresh backup snapshot even if an identical duplicate already exists for today. |
-| `--dry-run` | `-d` | Previews the backup workflow without copying files or deleting old backups. |
+| `--dry-run` | `-d` | Previews the backup workflow without copying files or deleting old backups. Lists the old backups a real run would delete. |
 
 ---
 

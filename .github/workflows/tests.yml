@@ -45,3 +45,6 @@ jobs:
 
       - name: Run Atomic Copy Tests
         run: ./tests/test_atomic_copy.sh
+
+      - name: Run Cleanup Tests
+        run: ./tests/test_cleanup.sh

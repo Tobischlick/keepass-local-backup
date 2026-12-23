@@ -81,7 +81,7 @@ if [[ -f "$SOURCE_DB" ]]; then
     trap 'exit 143' TERM
 
     if [[ "$DRY_RUN" == true ]]; then
-        cleanup_old_backups "$BACKUP_DIR" "$RETENTION_DAYS" "$DRY_RUN"
+        cleanup_old_backups "$BACKUP_DIR" "$SOURCE_DB" "$RETENTION_DAYS" "$MIN_BACKUPS" "$DRY_RUN"
         log_message "success" "KeePass Backup" "✅ [Dry Run] Would back up: $FILENAME"
         echo "📂 Would save to: $DESTINATION"
     # mktemp creates the file with mode 600, and cp keeps the mode of an existing file
@@ -91,7 +91,7 @@ if [[ -f "$SOURCE_DB" ]]; then
                 log_message "error" "KeePass Backup" "❌ Error: Could not rename the finished backup!"
                 exit 1
             fi
-            cleanup_old_backups "$BACKUP_DIR" "$RETENTION_DAYS"
+            cleanup_old_backups "$BACKUP_DIR" "$SOURCE_DB" "$RETENTION_DAYS" "$MIN_BACKUPS"
             log_message "success" "KeePass Backup" "✅ Backup successful: $FILENAME"
             echo "📂 Saved to: $DESTINATION"
         else
