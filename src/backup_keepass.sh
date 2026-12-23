@@ -71,12 +71,12 @@ if [[ -f "$SOURCE_DB" ]]; then
     DESTINATION="$BACKUP_DIR/${BASE_NAME}_backup_$TIMESTAMP.kdbx"
 
     if [[ "$DRY_RUN" == true ]]; then
-        cleanup_old_backups "$BACKUP_DIR" "$RETENTION_DAYS" "$DRY_RUN"
+        cleanup_old_backups "$BACKUP_DIR" "$SOURCE_DB" "$RETENTION_DAYS" "$MIN_BACKUPS" "$DRY_RUN"
         log_message "success" "KeePass Backup" "✅ [Dry Run] Would back up: $FILENAME"
         echo "📂 Would save to: $DESTINATION"
     elif cp "$SOURCE_DB" "$DESTINATION"; then
         if verify_checksum "$SOURCE_DB" "$DESTINATION" "$SOURCE_HASH"; then
-            cleanup_old_backups "$BACKUP_DIR" "$RETENTION_DAYS"
+            cleanup_old_backups "$BACKUP_DIR" "$SOURCE_DB" "$RETENTION_DAYS" "$MIN_BACKUPS"
             log_message "success" "KeePass Backup" "✅ Backup successful: $FILENAME"
             echo "📂 Saved to: $DESTINATION"
         else
