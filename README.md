@@ -22,7 +22,9 @@ A robust, privacy-conscious shell script designed to create timestamped local ba
 - **Persistent Logging (optional)**: Set `LOG_FILE` to also append timestamped log entries to a file — useful for cron/systemd runs where no desktop session is active to catch the notification.
 - **Concurrency-Safe**: Uses a lock file in `BACKUP_DIR` so overlapping runs (e.g. autostart + systemd timer) never race each other.
 - **Checksum Verification**: Calculates and verifies SHA-256 hashes to guarantee backup integrity.
-- **File Type Verification**: Validates the MIME-type to ensure the file is an authentic KeePass database before copying.
+- **File Type Verification**: Checks the file signature to ensure the file is a KeePass 2 (`.kdbx`) database before copying.
+- **Atomic Copy**: Writes to a temporary file first and renames it once the checksum is verified, so an interrupted run never leaves a half-written file that looks like a backup.
+- **Private Permissions**: New backups are readable and writable only by you (mode `600`).
 
 ---
 
