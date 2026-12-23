@@ -4,23 +4,54 @@ source "$TEST_DIR/../src/lib_utils.sh"
 
 echo "🧪 Testing: File Validation Logic..."
 
-# Test: Valid KeePass mime (using a dummy file)
-# Note: In a real CI environment, 'file' command might just see empty files as 'empty'
-echo "KDBX-SIG" > "$TEST_DIR/valid.kdbx"
-if verify_file_type "$TEST_DIR/valid.kdbx"; then
-    echo "✅ Passed: Accepted potential KeePass file."
-else
-    # We allow a pass here because 'file' command behavior varies by OS
-    echo "⚠️  Note: MIME check depends on environment headers."
-fi
+FIXTURE="$TEST_DIR/validation_source.kdbx"
 
-# Test: Rejecting known bad types
-echo "plain text" > "$TEST_DIR/reject.txt"
-if ! verify_file_type "$TEST_DIR/reject.txt"; then
-    echo "✅ Passed: Correctly rejected .txt file."
+expect_rejected() {
+    local description="$1"
+    local output
+
+    if output=$(verify_file_type "$FIXTURE"); then
+        echo "❌ Failed: Accepted $description!"
+        exit 1
+    elif [[ "$output" != *"Validation Error"* ]]; then
+        echo "❌ Failed: No clear message for $description, got: $output"
+        exit 1
+    fi
+    echo "✅ Passed: Correctly rejected $description."
+}
+
+# Test: KeePass 2 signature followed by arbitrary data
+{ printf '\x03\xd9\xa2\x9a\x67\xfb\x4b\xb5'; head -c 248 /dev/urandom; } > "$FIXTURE"
+if verify_file_type "$FIXTURE"; then
+    echo "✅ Passed: Accepted a file with the KeePass 2 signature."
 else
-    echo "❌ Failed: Accepted a .txt file!"
+    echo "❌ Failed: Rejected a file with the KeePass 2 signature!"
     exit 1
 fi
 
-rm "$TEST_DIR/valid.kdbx" "$TEST_DIR/reject.txt"
+# Test: unreadable file, even with a valid signature (root can read anything)
+if [[ "$EUID" -ne 0 ]]; then
+    chmod 000 "$FIXTURE"
+    expect_rejected "an unreadable file"
+    chmod 600 "$FIXTURE"
+fi
+
+# Test: random bytes (leading zero byte, so they can never match by chance)
+{ printf '\x00'; head -c 255 /dev/urandom; } > "$FIXTURE"
+expect_rejected "random bytes"
+
+# Test: KeePass 1 (.kdb) signature, which differs only from the fifth byte on
+{ printf '\x03\xd9\xa2\x9a\x65\xfb\x4b\xb5'; head -c 248 /dev/urandom; } > "$FIXTURE"
+expect_rejected "a KeePass 1 database"
+
+echo "plain text" > "$FIXTURE"
+expect_rejected "plain text"
+
+: > "$FIXTURE"
+expect_rejected "an empty file"
+
+printf '\x03\xd9\xa2\x9a\x67\xfb\x4b' > "$FIXTURE"
+expect_rejected "a truncated signature"
+
+rm -f "$FIXTURE"
+expect_rejected "a missing file"

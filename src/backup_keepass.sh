@@ -44,6 +44,11 @@ if ! flock -n 200; then
     exit 0
 fi
 
+# 5c. Remove unfinished copies left behind by a killed run
+if [[ "$DRY_RUN" == false ]]; then
+    cleanup_stale_temp_files "$BACKUP_DIR"
+fi
+
 # 6. Execute Workflow
 if [[ -f "$SOURCE_DB" ]]; then
 
@@ -70,17 +75,26 @@ if [[ -f "$SOURCE_DB" ]]; then
     BASE_NAME=$(build_backup_basename "$SOURCE_DB")
     DESTINATION="$BACKUP_DIR/${BASE_NAME}_backup_$TIMESTAMP.kdbx"
 
+    TEMP_FILE=""
+    trap 'rm -f "$TEMP_FILE"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+
     if [[ "$DRY_RUN" == true ]]; then
         cleanup_old_backups "$BACKUP_DIR" "$SOURCE_DB" "$RETENTION_DAYS" "$MIN_BACKUPS" "$DRY_RUN"
         log_message "success" "KeePass Backup" "✅ [Dry Run] Would back up: $FILENAME"
         echo "📂 Would save to: $DESTINATION"
-    elif cp "$SOURCE_DB" "$DESTINATION"; then
-        if verify_checksum "$SOURCE_DB" "$DESTINATION" "$SOURCE_HASH"; then
+    # mktemp creates the file with mode 600, and cp keeps the mode of an existing file
+    elif TEMP_FILE=$(mktemp "$BACKUP_DIR/${TEMP_PREFIX}XXXXXXXX") && cp "$SOURCE_DB" "$TEMP_FILE"; then
+        if verify_checksum "$SOURCE_DB" "$TEMP_FILE" "$SOURCE_HASH"; then
+            if ! mv -fT "$TEMP_FILE" "$DESTINATION"; then
+                log_message "error" "KeePass Backup" "❌ Error: Could not rename the finished backup!"
+                exit 1
+            fi
             cleanup_old_backups "$BACKUP_DIR" "$SOURCE_DB" "$RETENTION_DAYS" "$MIN_BACKUPS"
             log_message "success" "KeePass Backup" "✅ Backup successful: $FILENAME"
             echo "📂 Saved to: $DESTINATION"
         else
-            rm "$DESTINATION"
             log_message "error" "KeePass Backup" "❌ Error: Integrity check failed!"
             exit 1
         fi

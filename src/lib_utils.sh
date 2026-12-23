@@ -6,6 +6,12 @@
 # ID of the last desktop notification sent by this run (see send_notification)
 NOTIFICATION_ID=""
 
+# First 8 bytes of every KeePass 2 database, as hex
+KDBX_SIGNATURE="03d9a29a67fb4bb5"
+
+# Must not end in .kdbx, or unfinished copies would count as backups
+TEMP_PREFIX=".keepass-backup.tmp."
+
 # Replaces this run's previous notification instead of queueing a new one:
 # desktops like GNOME ignore -t and keep a banner on screen while the user is
 # idle, which would hold back every later message (e.g. right after login).
@@ -127,14 +133,18 @@ handle_wait() {
 
 verify_file_type() {
     local file_path="$1"
-    local mime_type
-    mime_type=$(file -b --mime-type "$file_path")
+    local signature
 
-    if [[ "$mime_type" == "application/x-keepass2" ]] || [[ "$mime_type" == "application/octet-stream" ]]; then
-        echo "🔒 File type verified ($mime_type)."
+    if ! signature=$(od -An -tx1 -N8 "$file_path" 2>/dev/null); then
+        echo "⚠️  Validation Error: File cannot be read."
+        return 1
+    fi
+
+    if [[ "${signature//[[:space:]]/}" == "$KDBX_SIGNATURE" ]]; then
+        echo "🔒 File type verified (KeePass 2 signature)."
         return 0
     else
-        echo "⚠️  Validation Error: File is $mime_type, not a KeePass database."
+        echo "⚠️  Validation Error: File has no KeePass 2 (.kdbx) signature, not a KeePass database."
         return 1
     fi
 }
@@ -152,7 +162,7 @@ verify_checksum() {
     fi
     backup_hash=$(sha256sum "$backup_file" | awk '{print $1}')
 
-    if [[ "$source_hash" == "$backup_hash" ]]; then
+    if [[ -n "$backup_hash" && "$source_hash" == "$backup_hash" ]]; then
         echo "🛡️  Integrity Check: MATCHED"
         return 0
     else
@@ -166,6 +176,13 @@ build_backup_basename() {
     local filename
     filename=$(basename "$source_file")
     echo "${filename%.*}"
+}
+
+cleanup_stale_temp_files() {
+    local backup_dir="$1"
+
+    # Trailing slash: find doesn't descend into a symlinked directory without it
+    find "$backup_dir/" -maxdepth 1 -name "${TEMP_PREFIX}????????" -type f -delete
 }
 
 cleanup_old_backups() {
