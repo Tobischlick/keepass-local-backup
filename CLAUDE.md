@@ -28,14 +28,16 @@ ask the user first — every time, no exceptions from prior approval.
 - [src/lib_utils.sh](src/lib_utils.sh) — all the logic, sourced by the
   entrypoint: `log_message`, `load_config`, `handle_wait`, `verify_file_type`,
   `verify_checksum`, `cleanup_old_backups`, `check_daily_duplicate`.
-- [tests/](tests/) — seven standalone scripts (`test_config.sh`,
+- [tests/](tests/) — eight standalone scripts (`test_config.sh`,
   `test_integrity.sh`, `test_validation.sh`, `test_filename_pattern.sh`,
-  `test_daily_duplicate.sh`, `test_dry_run.sh`, `test_lock.sh`), each
+  `test_daily_duplicate.sh`, `test_dry_run.sh`, `test_lock.sh`,
+  `test_cleanup.sh`), each
   sourcing `lib_utils.sh` directly and asserting via exit codes. No test
   framework.
 - `.env` (gitignored, user-provided; see [.env.example](.env.example)) —
-  `SOURCE_DB`, `BACKUP_DIR`, `RETENTION_DAYS`, `SLEEP_DELAY`.
-- [.github/workflows/tests.yml](.github/workflows/tests.yml) — runs the seven
+  `SOURCE_DB`, `BACKUP_DIR`, `RETENTION_DAYS`, `SLEEP_DELAY`, plus
+  optional `MIN_BACKUPS` and `LOG_FILE`.
+- [.github/workflows/tests.yml](.github/workflows/tests.yml) — runs the eight
   test scripts on push/PR to `main`.
 - [.github/workflows/lint.yml](.github/workflows/lint.yml) — ShellCheck over
   `src/` only (tests are not linted).
@@ -43,7 +45,7 @@ ask the user first — every time, no exceptions from prior approval.
 ## Running things locally
 
 ```bash
-chmod +x tests/*.sh && ./tests/test_validation.sh && ./tests/test_integrity.sh && ./tests/test_config.sh && ./tests/test_filename_pattern.sh && ./tests/test_daily_duplicate.sh && ./tests/test_dry_run.sh && ./tests/test_lock.sh
+chmod +x tests/*.sh && ./tests/test_validation.sh && ./tests/test_integrity.sh && ./tests/test_config.sh && ./tests/test_filename_pattern.sh && ./tests/test_daily_duplicate.sh && ./tests/test_dry_run.sh && ./tests/test_lock.sh && ./tests/test_cleanup.sh
 ```
 
 ```bash
@@ -100,7 +102,10 @@ git checkout main && git pull
 - `check_daily_duplicate` and the filename scheme
   (`${BASE_NAME}_backup_${TIMESTAMP}.kdbx` with `%Y-%m-%d_%H:%M:%S`) are
   coupled — changing the timestamp format will break duplicate detection's
-  `find` glob in `check_daily_duplicate`.
+  `find` glob in `check_daily_duplicate`. `cleanup_old_backups` depends on it
+  too: it matches the exact timestamp pattern and relies on names sorting
+  chronologically, so after a format change it would stop deleting backups
+  or keep the wrong ones.
 - `verify_file_type` accepts both `application/x-keepass2` and
   `application/octet-stream` MIME types, since `.kdbx` often reports as the
   latter depending on OS/`file` database version.

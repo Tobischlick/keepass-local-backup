@@ -65,6 +65,12 @@ validate_config() {
         return 1
     fi
 
+    # Capped at 9 significant digits so Bash arithmetic cannot overflow
+    if [[ -n "$MIN_BACKUPS" && ! "$MIN_BACKUPS" =~ ^0*[0-9]{1,9}$ ]]; then
+        log_message "error" "KeePass Backup" "❌ Error: MIN_BACKUPS must be a whole number (got '$MIN_BACKUPS')!"
+        return 1
+    fi
+
     return 0
 }
 
@@ -87,6 +93,7 @@ load_config() {
     echo "  SOURCE_DB:    $SOURCE_DB"
     echo "  BACKUP_DIR:   $BACKUP_DIR"
     echo "  RETENTION:    $RETENTION_DAYS days"
+    echo "  MIN BACKUPS:  ${MIN_BACKUPS:-5}"
     echo "  STARTUP WAIT: ${SLEEP_DELAY:-30} seconds"
     echo "  LOG FILE:     ${LOG_FILE:-Disabled}"
     echo "------------------------------------------------"
@@ -163,17 +170,60 @@ build_backup_basename() {
 
 cleanup_old_backups() {
     local backup_dir="$1"
-    local retention_days="$2"
-    local dry_run="$3"
+    local source_file="$2"
+    local retention_days="$3"
+    local min_backups="${4:-5}"
+    local dry_run="$5"
+
+    # Injected variables skip validate_config, so never delete on a bad value
+    if [[ ! "$min_backups" =~ ^0*[0-9]{1,9}$ ]]; then
+        echo "⚠️  Cleanup skipped: MIN_BACKUPS must be a whole number (got '$min_backups')."
+        return 1
+    fi
+    min_backups=$((10#$min_backups))
+
+    # A real run would have added one backup by now, which counts as kept
+    if [[ "$dry_run" == true && "$min_backups" -gt 0 ]]; then
+        ((min_backups--))
+    fi
+
+    local prefix
+    prefix="$(build_backup_basename "$source_file")_backup_"
+
+    # Globs expand in name order, so this array runs from oldest to newest
+    local backups=()
+    local file
+    for file in "$backup_dir/$prefix"*.kdbx; do
+        if [[ -f "$file" && ! -L "$file" ]] &&
+            [[ "${file#"$backup_dir/$prefix"}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}:[0-9]{2}:[0-9]{2}\.kdbx$ ]]; then
+            backups+=("$file")
+        fi
+    done
+
+    local stale=()
+    local i
+    for ((i = 0; i < ${#backups[@]} - min_backups; i++)); do
+        if [[ -n "$(find "${backups[i]}" -maxdepth 0 -mtime +"$retention_days")" ]]; then
+            stale+=("${backups[i]}")
+        fi
+    done
 
     if [[ "$dry_run" == true ]]; then
-        local stale_count
-        stale_count=$(find "$backup_dir" -name "*.kdbx" -type f -mtime +"$retention_days" | wc -l)
-        echo "🧹 [Dry Run] Would delete $stale_count backup(s) older than $retention_days days."
+        echo "🧹 [Dry Run] Would delete ${#stale[@]} backup(s) older than $retention_days days."
     else
-        find "$backup_dir" -name "*.kdbx" -type f -mtime +"$retention_days" -delete
-        echo "🧹 Cleaned up backups older than $retention_days days."
+        echo "🧹 Deleting ${#stale[@]} backup(s) older than $retention_days days."
     fi
+
+    local result=0
+    for file in "${stale[@]}"; do
+        echo "   🗑️  ${file##*/}"
+        if [[ "$dry_run" != true ]] && ! rm -f "$file"; then
+            echo "⚠️  Could not delete: ${file##*/}"
+            result=1
+        fi
+    done
+
+    return "$result"
 }
 
 check_daily_duplicate() {
