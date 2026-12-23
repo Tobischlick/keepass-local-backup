@@ -125,6 +125,34 @@ else
     exit 1
 fi
 
+# Test: later notifications replace the first one instead of queueing behind it
+CALLS=$(mktemp)
+notify-send() { echo "$*" >> "$CALLS"; echo 42; }
+NOTIFICATION_ID=""
+log_message "info" "Test" "Waiting" > /dev/null
+log_message "success" "Test" "Done" > /dev/null
+
+if [[ "$(sed -n 1p "$CALLS")" != *"-r "* && "$(sed -n 2p "$CALLS")" == *"-r 42 "*"Done"* ]]; then
+    echo "✅ Passed: log_message replaced the previous notification."
+else
+    echo "❌ Failed: log_message did not replace the previous notification!"
+    exit 1
+fi
+
+# Test: log_message falls back to a plain call if notify-send lacks -p/-r
+: > "$CALLS"
+notify-send() { [[ "$1" == "-p" ]] && return 1; echo "$*" >> "$CALLS"; }
+NOTIFICATION_ID=""
+log_message "info" "Test" "Old version" > /dev/null
+
+if grep -q "Old version" "$CALLS"; then
+    echo "✅ Passed: log_message still notified with an older notify-send."
+else
+    echo "❌ Failed: log_message did not notify with an older notify-send!"
+    exit 1
+fi
+rm -f "$CALLS"
+
 # Test: log_message succeeds when notify-send isn't installed at all
 # (guards the command -v check, not just the stubbed function above)
 unset -f notify-send

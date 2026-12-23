@@ -3,6 +3,25 @@
 
 # --- Library Functions ---
 
+# ID of the last desktop notification sent by this run (see send_notification)
+NOTIFICATION_ID=""
+
+# Replaces this run's previous notification instead of queueing a new one:
+# desktops like GNOME ignore -t and keep a banner on screen while the user is
+# idle, which would hold back every later message (e.g. right after login).
+send_notification() {
+    local new_id
+
+    command -v notify-send &>/dev/null || return 0
+
+    if new_id=$(notify-send -p ${NOTIFICATION_ID:+-r "$NOTIFICATION_ID"} "$@" 2>/dev/null); then
+        NOTIFICATION_ID="$new_id"
+    else
+        # Older notify-send versions support neither -p nor -r
+        notify-send "$@"
+    fi
+}
+
 log_message() {
     local type="$1"
     local title="$2"
@@ -18,7 +37,7 @@ log_message() {
         icon="security-high"
     fi
 
-    command -v notify-send &>/dev/null && notify-send "$title" "$message" -u "$urgency" -i "$icon" -t 5000
+    send_notification "$title" "$message" -u "$urgency" -i "$icon" -t 5000
 
     if [[ -n "$LOG_FILE" ]]; then
         echo "$(date +"%Y-%m-%d %H:%M:%S") [$type] $message" >> "$LOG_FILE"
